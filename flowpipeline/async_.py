@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
 from time import perf_counter
+from types import CoroutineType
 from typing import Any, Generic, Literal, TypeVar
 
 from ._base import _PipelineBase
@@ -107,7 +108,7 @@ class AsyncPipeline(_PipelineBase[Stage[T], Middleware[T]], Generic[T]):
                 for name, callback in pairs:
                     try:
                         operation = callback(context)
-                        if not is_awaitable(operation):
+                        if type(operation) is not CoroutineType and not is_awaitable(operation):
                             raise TypeError("Async pipeline callbacks must return awaitables")
                         result = await operation
                         context = (

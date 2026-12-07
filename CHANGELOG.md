@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Use a direct coroutine check in the unobserved async stage loop.
 - Skip timer setup for single-item timed stream batches.
 - Reuse registry ordering when appending unconstrained stages or editing existing callbacks and enabled flags.
 - Lead with the PyPI installation command.
