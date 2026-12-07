@@ -14,6 +14,31 @@ async def numbers(count=5):
 
 
 class StreamTests(unittest.IsolatedAsyncioTestCase):
+    @unittest.skipUnless(hasattr(asyncio, "eager_task_factory"), "requires Python 3.12+")
+    async def test_eager_cleanup_cannot_reenter_its_stream(self):
+        calls = []
+        testcase = self
+
+        class Source:
+            def __aiter__(self):
+                return numbers()
+
+            async def aclose(self):
+                calls.append("close")
+                if len(calls) == 1:
+                    with testcase.assertRaisesRegex(RuntimeError, "cannot await itself"):
+                        await stream.aclose()
+
+        stream = AsyncStream(Source())
+        loop = asyncio.get_running_loop()
+        factory = loop.get_task_factory()
+        loop.set_task_factory(asyncio.eager_task_factory)
+        try:
+            await stream.aclose()
+        finally:
+            loop.set_task_factory(factory)
+        self.assertEqual(calls, ["close"])
+
     def test_simultaneous_first_reads_can_only_bind_one_event_loop(self):
         rendezvous = threading.Barrier(2, timeout=3)
         reader = threading.local()

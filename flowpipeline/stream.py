@@ -411,6 +411,8 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
     async def _shutdown(
         self, reader: asyncio.Task[Any] | None, read_finished: asyncio.Event | None
     ) -> None:
+        # Eager tasks can run source cleanup before create_task returns to aclose().
+        self._cleanup = asyncio.current_task()
         if reader is not None and not reader.done():
             reader.cancel()
             if read_finished is not None:
