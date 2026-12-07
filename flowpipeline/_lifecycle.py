@@ -34,16 +34,6 @@ def ensure_future_safely(operation: Awaitable[T]) -> asyncio.Future[T]:
         raise
 
 
-def bind_running_loop(
-    current: asyncio.AbstractEventLoop | None, owner: str
-) -> asyncio.AbstractEventLoop:
-    """Bind to the active loop or reject use from another loop."""
-    loop = asyncio.get_running_loop()
-    if current is not None and current is not loop:
-        raise RuntimeError(f"{owner} belongs to a different event loop")
-    return loop
-
-
 async def finish_cleanup(operation: Awaitable[T]) -> T:
     task = ensure_future_safely(operation)
     if task is asyncio.current_task():

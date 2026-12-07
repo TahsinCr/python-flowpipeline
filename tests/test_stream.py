@@ -1,5 +1,7 @@
 import asyncio
+import threading
 import unittest
+from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
@@ -12,6 +14,33 @@ async def numbers(count=5):
 
 
 class StreamTests(unittest.IsolatedAsyncioTestCase):
+    def test_simultaneous_first_reads_can_only_bind_one_event_loop(self):
+        rendezvous = threading.Barrier(2, timeout=3)
+        reader = threading.local()
+
+        class RacingStream(AsyncStream):
+            def __getattribute__(self, name):
+                value = super().__getattribute__(name)
+                if name == "_loop" and not getattr(reader, "seen", False):
+                    reader.seen = True
+                    rendezvous.wait()
+                return value
+
+        stream = RacingStream(numbers())
+
+        async def read():
+            try:
+                async with stream:
+                    return await stream.__anext__()
+            except RuntimeError as error:
+                return str(error)
+
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            reads = [pool.submit(lambda: asyncio.run(read())) for _ in range(2)]
+            results = [attempt.result(timeout=5) for attempt in reads]
+
+        self.assertCountEqual(results, [0, "AsyncStream belongs to a different event loop"])
+
     async def test_sync_primitive_transforms_skip_awaitable_detection(self):
         isawaitable = Mock()
         with patch(

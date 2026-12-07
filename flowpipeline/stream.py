@@ -4,16 +4,18 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncIterable, AsyncIterator, Awaitable, Callable
+from threading import Lock
 from typing import Any, Generic, Literal, NoReturn, TypeVar, cast
 
 from ._callbacks import _NON_AWAITABLE_TYPES, is_awaitable
-from ._lifecycle import bind_running_loop, create_task_safely, finish_cleanup
+from ._lifecycle import create_task_safely, finish_cleanup
 from ._validation import validate_finite_duration, validate_positive_capacity
 
 T = TypeVar("T")
 U = TypeVar("U")
 _StreamOperator = tuple[Literal["map", "filter"], Callable[[Any], object]]
 __all__ = ["AsyncStream"]
+_loop_binding_lock = Lock()
 
 
 def _raise_with_cleanup(primary: BaseException, cleanup: BaseException) -> NoReturn:
@@ -67,7 +69,16 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
         self._cleanup: asyncio.Task[None] | None = None
 
     def _bind_loop(self) -> None:
-        self._loop = bind_running_loop(self._loop, "AsyncStream")
+        loop = asyncio.get_running_loop()
+        current = self._loop
+        if current is None:
+            with _loop_binding_lock:
+                current = self._loop
+                if current is None:
+                    self._loop = loop
+                    return
+        if current is not loop:
+            raise RuntimeError("AsyncStream belongs to a different event loop")
 
     @property
     def closed(self) -> bool:
