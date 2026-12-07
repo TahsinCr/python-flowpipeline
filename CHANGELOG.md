@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+## [v1.1.0] - 2026-12-07
+
 ### Added
 
 - Measure Python line and branch coverage and run the test suite with the GIL disabled on Linux.
