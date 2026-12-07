@@ -32,6 +32,10 @@ class PipelineTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(error):
                 pipeline.add(name, middle, before=before, after=after)
             self.assertEqual(pipeline.run(""), "fml")
+        pipeline.add("tail", lambda value: value + "t")
+        self.assertEqual(pipeline.stage_names, ("first", "middle", "last", "tail"))
+        self.assertEqual(pipeline.run(""), "fmlt")
+        pipeline.remove("tail")
         pipeline.disable("middle")
         pipeline.replace("middle", lambda value: value + "M")
         self.assertEqual(pipeline.run(""), "fl")

@@ -9,6 +9,7 @@
 
 ### Changed
 
+- Reuse registry ordering when appending unconstrained stages or editing existing callbacks and enabled flags.
 - Lead with the PyPI installation command.
 - Expand the reviewed public API contract.
 

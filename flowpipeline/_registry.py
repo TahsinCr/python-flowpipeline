@@ -69,27 +69,44 @@ class _Registry(Generic[C]):
             _name(before) if before is not None else None,
             _name(after) if after is not None else None,
         )
-        self._commit({**self._entries, name: entry})
+        if entry.before is None and entry.after is None:
+            # A new node with no edges has the lowest registration priority.
+            ordered = (*self.ordered, entry)
+            plan = (*self.plan, entry)
+            self._entries[name] = entry
+            self.ordered, self.plan = ordered, plan
+        else:
+            self._commit({**self._entries, name: entry})
 
     def remove(self, name: str) -> C:
         name = _name(name)
         removed = self._entries[name]
-        entries = {
-            key: replace(
-                value,
-                before=None if value.before == name else value.before,
-                after=None if value.after == name else value.after,
-            )
-            for key, value in self._entries.items()
-            if key != name
-        }
+        entries = self._entries.copy()
+        del entries[name]
+        for key, entry in entries.items():
+            if entry.before == name or entry.after == name:
+                entries[key] = replace(
+                    entry,
+                    before=None if entry.before == name else entry.before,
+                    after=None if entry.after == name else entry.after,
+                )
         self._commit(entries)
         return removed.callback
 
     def replace(self, name: str, callback: C) -> None:
         name = _name(name)
-        self._commit({**self._entries, name: replace(self._entries[name], callback=callback)})
+        previous = self._entries[name]
+        self._update(previous, replace(previous, callback=callback))
 
     def enable(self, name: str, enabled: bool) -> None:
         name = _name(name)
-        self._commit({**self._entries, name: replace(self._entries[name], enabled=enabled)})
+        previous = self._entries[name]
+        if previous.enabled != enabled:
+            self._update(previous, replace(previous, enabled=enabled))
+
+    def _update(self, previous: _Entry[C], replacement: _Entry[C]) -> None:
+        # Callback and enabled changes preserve the dependency graph and order.
+        ordered = tuple(replacement if entry is previous else entry for entry in self.ordered)
+        plan = tuple(entry for entry in ordered if entry.enabled)
+        self._entries[previous.name] = replacement
+        self.ordered, self.plan = ordered, plan
