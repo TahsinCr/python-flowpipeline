@@ -18,6 +18,7 @@
 
 ### Fixed
 
+- Release the stream's reference to its consumer task during close.
 - Retry stream cleanup if its task was cancelled before it started.
 - Reject stream cleanup reentry when an eager task starts before its creation call returns.
 - Claim async stream event-loop ownership atomically on first use.

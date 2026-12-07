@@ -4,6 +4,7 @@ import unittest
 from concurrent.futures import ThreadPoolExecutor
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
+from weakref import ref
 
 from flowpipeline.stream import AsyncStream
 
@@ -138,6 +139,16 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         source.aclose.assert_not_awaited()
         await stream.aclose()
         source.aclose.assert_awaited_once()
+
+    async def test_closed_stream_does_not_retain_finished_consumer_task(self):
+        stream = AsyncStream(numbers())
+        consumer = asyncio.create_task(stream.__anext__())
+        self.assertEqual(await consumer, 0)
+        retained = ref(consumer)
+        del consumer
+        await stream.aclose()
+        await asyncio.sleep(0)
+        self.assertIsNone(retained())
 
     async def test_started_cleanup_is_not_replayed_after_cancellation(self):
         class Source:

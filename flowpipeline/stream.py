@@ -443,6 +443,7 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
         cleanup = self._cleanup
         if cleanup is None or (cleanup.cancelled() and not self._cleanup_started):
             self._closed = True
+            self._consumer = None
             reader = self._reader
             if reader is not None:
                 # Only external concurrent close needs a read-completion event.
