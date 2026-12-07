@@ -10,6 +10,17 @@ from flowpipeline import AsyncPipeline, Pipeline, PipelineExecutionError
 
 
 class PipelineTests(unittest.TestCase):
+    def test_idempotent_toggle_keeps_the_compiled_plan(self):
+        pipeline = Pipeline[int]()
+        pipeline.add("enabled", lambda value: value + 1)
+        pipeline.add_middleware("disabled", lambda value, next_: next_(value + 10))
+        pipeline.disable_middleware("disabled")
+
+        with patch.object(pipeline, "_compile", side_effect=AssertionError("unexpected rebuild")):
+            pipeline.enable("enabled")
+            pipeline.disable_middleware("disabled")
+        self.assertEqual(pipeline.run(1), 2)
+
     def test_registry_order_decorator_identity_and_atomic_errors(self):
         pipeline = Pipeline[str]()
         self.assertEqual(pipeline.run(""), "")

@@ -98,14 +98,14 @@ class _PipelineBase(Generic[C, M]):
     def enable(self, name: str) -> None:
         """Enable a stage for future runs."""
         with self._lock:
-            self._stages.enable(name, True)
-            self._compile()
+            if self._stages.enable(name, True):
+                self._compile()
 
     def disable(self, name: str) -> None:
         """Disable a stage for future runs; ordering constraints remain intact."""
         with self._lock:
-            self._stages.enable(name, False)
-            self._compile()
+            if self._stages.enable(name, False):
+                self._compile()
 
     def add_middleware(
         self, name: str, callback: M, *, before: str | None = None, after: str | None = None
@@ -148,14 +148,14 @@ class _PipelineBase(Generic[C, M]):
     def enable_middleware(self, name: str) -> None:
         """Enable middleware for future runs."""
         with self._lock:
-            self._middleware.enable(name, True)
-            self._compile()
+            if self._middleware.enable(name, True):
+                self._compile()
 
     def disable_middleware(self, name: str) -> None:
         """Disable middleware for future runs."""
         with self._lock:
-            self._middleware.enable(name, False)
-            self._compile()
+            if self._middleware.enable(name, False):
+                self._compile()
 
     def _observe(
         self,

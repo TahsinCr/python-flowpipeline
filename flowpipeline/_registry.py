@@ -98,11 +98,13 @@ class _Registry(Generic[C]):
         previous = self._entries[name]
         self._update(previous, replace(previous, callback=callback))
 
-    def enable(self, name: str, enabled: bool) -> None:
+    def enable(self, name: str, enabled: bool) -> bool:
         name = _name(name)
         previous = self._entries[name]
-        if previous.enabled != enabled:
-            self._update(previous, replace(previous, enabled=enabled))
+        if previous.enabled == enabled:
+            return False
+        self._update(previous, replace(previous, enabled=enabled))
+        return True
 
     def _update(self, previous: _Entry[C], replacement: _Entry[C]) -> None:
         # Callback and enabled changes preserve the dependency graph and order.
