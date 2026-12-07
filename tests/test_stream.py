@@ -444,7 +444,76 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
             [
                 task.get_name()
                 for task in asyncio.all_tasks()
-                if task.get_name().startswith("FlowPipelineStream") and not task.done()
+                if task.get_name().startswith(("FlowPipelineStream", "FlowPipelineTimedBatch"))
+                and not task.done()
             ],
             [],
         )
+
+    async def test_prefetch_close_propagates_source_failure_with_a_full_pending_slot(self):
+        for mode in ("buffer", "timed_batch"):
+            with self.subTest(mode=mode):
+                parked = asyncio.Event()
+                producer = None
+                failure = OSError("source finalizer failed")
+
+                async def source():
+                    nonlocal producer
+                    try:
+                        yield 1
+                        if mode == "buffer":
+                            yield 2
+                        producer = asyncio.current_task()
+                        parked.set()
+                        await asyncio.Future()
+                    finally:
+                        raise failure
+
+                root = AsyncStream(source())
+                stream = root.buffer(1) if mode == "buffer" else root.batch_within(1, 60)
+                self.assertEqual(await stream.__anext__(), 1 if mode == "buffer" else (1,))
+                await asyncio.wait_for(parked.wait(), timeout=2)
+                closing = asyncio.create_task(stream.aclose())
+                try:
+                    done, _ = await asyncio.wait({closing}, timeout=1)
+                    self.assertIn(closing, done, "producer shutdown blocked on a full handoff")
+                    with self.assertRaises(OSError) as caught:
+                        await closing
+                    self.assertIs(caught.exception, failure)
+                finally:
+                    if producer is not None and not producer.done():
+                        producer.cancel()
+                    await asyncio.gather(closing, return_exceptions=True)
+                self.assert_no_stream_tasks()
+
+    async def test_close_attempts_distinct_iterator_and_source_in_order(self):
+        calls = []
+        iterator_error = OSError("iterator close failed")
+        source_error = RuntimeError("source close failed")
+
+        class Iterator:
+            def __aiter__(self):
+                return self
+
+            async def __anext__(self):
+                return 1
+
+            async def aclose(self):
+                calls.append("iterator")
+                raise iterator_error
+
+        class Source:
+            def __aiter__(self):
+                return Iterator()
+
+            async def aclose(self):
+                calls.append("source")
+                raise source_error
+
+        stream = AsyncStream(Source())
+        self.assertEqual(await stream.__anext__(), 1)
+        with self.assertRaises(OSError) as caught:
+            await stream.aclose()
+        self.assertIs(caught.exception, iterator_error)
+        self.assertIs(caught.exception.__cause__, source_error)
+        self.assertEqual(calls, ["iterator", "source"])

@@ -119,6 +119,7 @@ asyncio.run(main())
 
 - Under `buffer()` or `batch_within()`, if the source fails after producing earlier items, **queued items are delivered first**, and the source exception is raised once the queue drains.
 - Natural exhaustion (`StopAsyncIteration`) triggers cleanup automatically.
+- When the source returns a separate iterator, cleanup attempts the iterator first and then the source. Producer cleanup failures are reported during an explicit close.
 - If `aclose()` raises while handling an upstream error, the primary error is preserved with the cleanup error chained (`__cause__`), unless cleanup raises a non-`Exception` `BaseException` such as `CancelledError`.
 - Repeated cancellation during `aclose()` cannot abandon producer shutdown (`finish_cleanup` awaits cleanup completion).
 

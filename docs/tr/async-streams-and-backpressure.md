@@ -119,6 +119,7 @@ asyncio.run(main())
 
 - `buffer()` veya `batch_within()` kullanırken üretici kaynak hata fırlatırsa, **kuyrukta zaten hazır bekleyen öğeler önce tüketiciye teslim edilir**, ardından sıra hataya geldiğinde kaynak hatası yükseltilir.
 - Akış doğal olarak bittiğinde (`StopAsyncIteration`) bile kaynak temizliği otomatik tetiklenir.
+- Kaynak ayrı bir iterator döndürüyorsa kapanış önce iterator’u, ardından kaynağı kapatmayı dener. Üreticinin kapanış sırasında verdiği hatalar açıkça yapılan kapatma çağrısına iletilir.
 - Kaynak hatası sırasında kapatma (`aclose()`) aşamasında ikinci bir hata oluşursa:
   - Asıl kaynak hatası korunur ve temizlik hatası zincirlenir (eğer temizlik `CancelledError` gibi bir `BaseException` ise iptal öncelik alır).
 - `aclose()` tekrarlayan iptallere (`asyncio.CancelledError`) dayanıklıdır; iç temizlik görevini tamamlanana kadar korur.

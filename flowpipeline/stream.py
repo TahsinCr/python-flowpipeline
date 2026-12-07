@@ -24,6 +24,19 @@ def _raise_with_cleanup(primary: BaseException, cleanup: BaseException) -> NoRet
     raise cleanup from primary
 
 
+async def _stop_producer(producer: asyncio.Task[None]) -> None:
+    producer.cancel()
+    (outcome,) = await finish_cleanup(asyncio.gather(producer, return_exceptions=True))
+    if isinstance(outcome, BaseException) and not isinstance(outcome, asyncio.CancelledError):
+        raise outcome
+
+
+async def _close_if_supported(source: object) -> None:
+    close = getattr(source, "aclose", None)
+    if close is not None:
+        await close()
+
+
 class AsyncStream(AsyncIterator[T], Generic[T]):
     """Own one async source and consume it once on one event loop.
 
@@ -271,8 +284,9 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
                         if len(values) == max_items:
                             flush()
                 except BaseException as error:
-                    if not (stopped and isinstance(error, asyncio.CancelledError)):
-                        source_error = error
+                    if stopped:
+                        raise
+                    source_error = error
                 finally:
                     if stopped:
                         values.clear()
@@ -319,8 +333,7 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
             finally:
                 cancel_timer()
                 stopped = True
-                producer.cancel()
-                await finish_cleanup(asyncio.gather(producer, return_exceptions=True))
+                await _stop_producer(producer)
 
         return AsyncStream(batched(), _upstream=self)
 
@@ -344,7 +357,7 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
                     async for item in self:
                         await queue.put(item)
                 except BaseException as exc:
-                    if closing and isinstance(exc, asyncio.CancelledError):
+                    if closing:
                         raise
                     error = exc
                 await queue.put(end)
@@ -360,10 +373,22 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
                     yield cast(T, item)
             finally:
                 closing = True
-                producer.cancel()
-                await finish_cleanup(asyncio.gather(producer, return_exceptions=True))
+                await _stop_producer(producer)
 
         return AsyncStream(buffered(), _upstream=self)
+
+    async def _close_owned_source(self) -> None:
+        iterator = self._iterator
+        if iterator is not None and iterator is not self._source:
+            try:
+                await _close_if_supported(iterator)
+            except BaseException as error:
+                try:
+                    await _close_if_supported(self._source)
+                except BaseException as cleanup_error:
+                    _raise_with_cleanup(error, cleanup_error)
+                raise
+        await _close_if_supported(self._source)
 
     async def _shutdown(
         self, reader: asyncio.Task[Any] | None, read_finished: asyncio.Event | None
@@ -375,10 +400,7 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
         source_error: BaseException | None = None
         if self._operator_source is None:
             try:
-                source = self._iterator if self._iterator is not None else self._source
-                close = getattr(source, "aclose", None)
-                if close is not None:
-                    await close()
+                await self._close_owned_source()
             except BaseException as error:
                 source_error = error
         if self._upstream is not None:
