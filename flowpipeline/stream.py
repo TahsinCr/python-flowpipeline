@@ -229,8 +229,8 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
 
         One producer accumulates a bounded batch and transfers it through one
         pending slot. Demand-gated handoff bounds internal buffering to one
-        batch and one source item in flight. A single monotonic timer serves
-        each batch; neither tasks nor timer handles are created per item.
+        batch and one source item in flight. Multi-item batches use one
+        monotonic timer per batch. Single-item batches need no timer.
         """
         max_items = validate_positive_capacity(max_items, name="Timed batch max_items")
         delay = validate_finite_duration(max_delay, name="Timed batch max_delay")
@@ -258,15 +258,19 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
                     timer = None
                 deadline = None
 
-            def flush() -> None:
+            def publish(batch: tuple[T, ...]) -> None:
                 nonlocal pending
-                if not values:
-                    return
-                pending = tuple(values)
-                values.clear()
-                cancel_timer()
+                pending = batch
                 space.clear()
                 available.set()
+
+            def flush() -> None:
+                if not values:
+                    return
+                batch = tuple(values)
+                values.clear()
+                cancel_timer()
+                publish(batch)
 
             def expire() -> None:
                 nonlocal timer
@@ -281,6 +285,9 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
                             await space.wait()
                         if stopped:
                             return
+                        if max_items == 1:
+                            publish((item,))
+                            continue
                         arrived = loop.time()
                         if values and deadline is not None and arrived >= deadline:
                             flush()

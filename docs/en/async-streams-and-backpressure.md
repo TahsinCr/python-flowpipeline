@@ -66,7 +66,7 @@ flowchart LR
 Designed for workflows like bulk database writes where you want full batches under load without stalling indefinitely when traffic trickles in:
 
 - Spawns one producer task writing into a single demand-gated pending slot, keeping buffered state bounded to one active batch plus one in-flight source item.
-- Schedules **one monotonic timer (`loop.call_at`) per batch**, not per item.
+- Schedules one monotonic timer (`loop.call_at`) for each multi-item batch. A batch of one item is ready immediately and needs no timer.
 
 ### `buffer(capacity)` — When It Helps vs When It Hurts
 

@@ -66,7 +66,7 @@ flowchart LR
 Veritabanına toplu yazma (bulk insert) gibi işlerde hem **"en az N öğe biriksin"** hem de **"akış yavaşsa sonsuza kadar beklemeyelim, ilk öğeden itibaren en fazla `T` saniye sonra eldekini verelim"** ihtiyacını karşılar:
 
 - Arka planda tek bir üretici görev açar ve tek bir talep-kontrollü (demand-gated) bekleme yuvası kullanır. Böylece iç tamponlama yalnızca bir aktif grup ve uçuş halindeki bir kaynak öğesiyle sınırlanır.
-- Öğe başına değil, **grup başına tek bir monotonik zamanlayıcı (`loop.call_at`)** kurar.
+- Çok öğeli her grup için bir monotonik zamanlayıcı (`loop.call_at`) kurar. Tek öğeli gruplar hemen hazırdır ve zamanlayıcı gerektirmez.
 
 ### `buffer(capacity)` — Ne Zaman Kazandırır, Ne Zaman Yavaşlatır?
 

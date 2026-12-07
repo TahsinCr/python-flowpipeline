@@ -4,11 +4,23 @@ from __future__ import annotations
 
 import asyncio
 import unittest
+from unittest.mock import patch
 
 from flowpipeline.stream import AsyncStream
 
 
 class TimedBatchTests(unittest.IsolatedAsyncioTestCase):
+    async def test_single_item_batches_do_not_schedule_an_expiry_timer(self):
+        async def source():
+            yield 1
+            yield 2
+
+        loop = asyncio.get_running_loop()
+        with patch.object(loop, "call_at", wraps=loop.call_at) as schedule:
+            stream = AsyncStream(source()).batch_within(1, 10, partial=False)
+            self.assertEqual([batch async for batch in stream], [(1,), (2,)])
+        schedule.assert_not_called()
+
     async def test_async_stream_batch_within_flushes_by_time_and_preserves_final_partial(self):
         closed = asyncio.Event()
 
