@@ -115,6 +115,44 @@ class StreamTests(unittest.IsolatedAsyncioTestCase):
         await stream.aclose()
         source.aclose.assert_awaited_once()
 
+    async def test_close_can_retry_after_cleanup_is_cancelled_before_start(self):
+        class Source:
+            aclose = AsyncMock()
+
+            def __aiter__(self):
+                return numbers()
+
+        source = Source()
+        stream = AsyncStream(source)
+        loop = asyncio.get_running_loop()
+        create = loop.create_task
+
+        def cancel_before_start(coroutine, **kwargs):
+            task = create(coroutine, **kwargs)
+            task.cancel()
+            return task
+
+        with patch.object(loop, "create_task", side_effect=cancel_before_start):
+            with self.assertRaises(asyncio.CancelledError):
+                await stream.aclose()
+        source.aclose.assert_not_awaited()
+        await stream.aclose()
+        source.aclose.assert_awaited_once()
+
+    async def test_started_cleanup_is_not_replayed_after_cancellation(self):
+        class Source:
+            aclose = AsyncMock(side_effect=asyncio.CancelledError)
+
+            def __aiter__(self):
+                return numbers()
+
+        source = Source()
+        stream = AsyncStream(source)
+        for _ in range(2):
+            with self.assertRaises(asyncio.CancelledError):
+                await stream.aclose()
+        source.aclose.assert_awaited_once()
+
     async def test_validation_and_unstarted_close_propagates_to_source(self):
         class Source:
             closed = False

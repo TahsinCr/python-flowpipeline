@@ -67,6 +67,7 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
         self._reader: asyncio.Task[Any] | None = None
         self._read_finished: asyncio.Event | None = None
         self._cleanup: asyncio.Task[None] | None = None
+        self._cleanup_started = False
 
     def _bind_loop(self) -> None:
         loop = asyncio.get_running_loop()
@@ -413,6 +414,7 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
     ) -> None:
         # Eager tasks can run source cleanup before create_task returns to aclose().
         self._cleanup = asyncio.current_task()
+        self._cleanup_started = True
         if reader is not None and not reader.done():
             reader.cancel()
             if read_finished is not None:
@@ -438,17 +440,19 @@ class AsyncStream(AsyncIterator[T], Generic[T]):
         self._bind_loop()
         if self._reader is asyncio.current_task():
             raise RuntimeError("Cannot close an AsyncStream from its active read task")
-        if self._cleanup is None:
+        cleanup = self._cleanup
+        if cleanup is None or (cleanup.cancelled() and not self._cleanup_started):
             self._closed = True
             reader = self._reader
             if reader is not None:
                 # Only external concurrent close needs a read-completion event.
                 self._read_finished = asyncio.Event()
-            self._cleanup = create_task_safely(
+            cleanup = create_task_safely(
                 self._shutdown(reader, self._read_finished),
                 name="FlowPipelineStreamCleanup",
             )
-        await finish_cleanup(self._cleanup)
+            self._cleanup = cleanup
+        await finish_cleanup(cleanup)
 
     async def __aenter__(self) -> AsyncStream[T]:
         self._bind_loop()
